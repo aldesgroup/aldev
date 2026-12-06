@@ -44,6 +44,8 @@ locals {
     # The APIM instance protecting this API
     apim_name = "{apim_name}"
     apim_rg   = "{apim_rg}"
+    # The minimum number of replicas for the deployment
+    min_replicas = %[2]d
   }
 }
 

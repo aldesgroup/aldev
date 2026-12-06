@@ -137,7 +137,7 @@ func getWatchedFolders(givenPaths ...string) (watchedFolders []string) {
 
 func devUp(noServe bool) {
 	// building the API and code-generating the missing stuff
-	codeGenCtx := NewBaseContext().WithStdErrWriter(os.Stdout).WithStdOutWriter(os.Stdout).WithAllowFailure(true)
+	codeGenCtx := NewQuickCtx()
 	options := core.IfThenElse(verbose, "-v", "")
 	options += core.IfThenElse(regen, " -r", "")
 	if Run("Building & code-generating", codeGenCtx, false, "aldev codegen %s", options) && IsDevAPI() && !noServe {
@@ -160,6 +160,12 @@ func devDown() {
 	if IsDevAPI() {
 		QuickRunWithFail("Stopping the load balancer first", "podman rm --force --filter name=local_%s_api_lb", Config().AppNameShort)
 		QuickRunWithFail("Stopping the API instances", "podman rm --force --filter name=local_%s_api", Config().AppNameShort)
+
+		if dbExists := RunAndGet("Checking if the DB is running", ".", false, "%s", "podman ps -a --filter name=local_main_db --noheading"); len(dbExists) > 0 {
+			QuickRunWithFail("Stopping the cleanup container", "podman rm --force --filter name=local_%s_clean", Config().AppNameShort)
+			QuickRunWithFail("Stopping the init container", "podman rm --force --filter name=local_%s_init", Config().AppNameShort)
+			QuickRunWithFail("Stopping the DB", "podman rm --force --filter name=local_main_db")
+		}
 	}
 
 	// // Also, making sure Podman's internal network is removed to be able to start from fresh later on
@@ -180,7 +186,7 @@ func QuickRunWithFail(whyRunThis string, commandAsString string, params ...any) 
 func ensureLocalEnvReady() {
 	if IsDevAPI() {
 		// create the missing network if it doesn't exist yet
-		localEnvCtx := NewBaseContext().WithStdErrWriter(os.Stdout).WithStdOutWriter(os.Stdout).WithAllowFailure(true)
+		localEnvCtx := NewQuickCtx()
 		if !Run("Checking the 'shared-net' network existence", localEnvCtx, false, "%s", "podman network exists shared-net") {
 			Run("Creating the 'shared-net' network", localEnvCtx, false, "%s", "podman network create shared-net")
 		}

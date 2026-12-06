@@ -20,6 +20,7 @@ variable "config" {
     apim_sub_name        = string # The name of the subscription hosting the APIM instance
     apim_name            = string # The name of the APIM instance protecting this API
     apim_rg              = string # The resource group the APIM instance belongs to
+    min_replicas         = number # The minimum number of replicas for the deployment
   })
 }
 
@@ -290,7 +291,7 @@ resource "azurerm_container_app" "aca" {
   }
 
   template {
-    min_replicas = 1
+    min_replicas = var.config.min_replicas
     max_replicas = 3
 
     container {

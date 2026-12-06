@@ -240,3 +240,11 @@ func (aldevCtx *aldevContext) NewChildContext() CancelableContext {
 func (baseCancelableContext *baseCancelableContext) NewChildContext() CancelableContext {
 	panic("No child context on children contexts allowed")
 }
+
+// ----------------------------------------------------------------------------
+// Utils
+// ----------------------------------------------------------------------------
+
+func NewQuickCtx() CancelableContext {
+	return NewBaseContext().WithStdErrWriter(os.Stdout).WithStdOutWriter(os.Stdout).WithAllowFailure(true)
+}

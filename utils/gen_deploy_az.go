@@ -125,7 +125,11 @@ func (thisGen *fullAzureDeploymentGenerator) generateInfraDeployment(remoteDir s
 			"acr_sub_name", "acr_name", "acr_rg",
 			"domain_name", "port",
 			"apim_sub_name", "apim_name", "apim_rg"}
-		EnsureFileFromTemplate(path.Join(envDir, "main.tf"), replaceIn(envName, envParams, azure.TerraformAzureINFRAxENV, replacements...), envName)
+		minReplicas := 0
+		if envType == core.EnvTypePRODUCTION {
+			minReplicas = 1
+		}
+		EnsureFileFromTemplate(path.Join(envDir, "main.tf"), replaceIn(envName, envParams, azure.TerraformAzureINFRAxENV, replacements...), envName, minReplicas)
 
 		// taking the opportunity to store environment-specific global variables
 		global["env-"+envType.String()] = envName                                                      // eg. env-STAGING -> qua

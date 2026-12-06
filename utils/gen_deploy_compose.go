@@ -120,7 +120,7 @@ func getApiDependPart(dbConfigs map[string]map[string]interface{}) string {
 func getVolumesPart(dbConfigs map[string]map[string]interface{}) string {
 	if hasPostgreSQLDb(dbConfigs) {
 		// let's create a volume for the PostgreSQL database, so that the data is persisted across container restarts
-		localEnvCtx := NewBaseContext().WithStdErrWriter(os.Stdout).WithStdOutWriter(os.Stdout).WithAllowFailure(true)
+		localEnvCtx := NewQuickCtx()
 		if !Run("Checking if the 'postgres_data' volume exists", localEnvCtx, false, "%s", "podman volume exists postgres_data") {
 			Run("Creating the 'postgres_data' volume", localEnvCtx, false, "%s", "podman volume create postgres_data")
 		}
