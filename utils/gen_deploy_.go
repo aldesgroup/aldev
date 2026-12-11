@@ -6,6 +6,7 @@
 package utils
 
 import (
+	"fmt"
 	"path"
 	"sort"
 	"strconv"
@@ -339,6 +340,38 @@ func deepCopyNode(n *yaml.Node) *yaml.Node {
 		}
 	}
 	return &clone
+}
+
+// getConfItemAtPath retrieves a nested value from the resolved API configs for a given environment and sequence of keys.
+func getConfItemAtPath(envConfig map[string]any, keys ...string) any {
+	var current any = envConfig
+	for _, key := range keys {
+		if currentMap, ok := current.(map[string]any); ok {
+			current = currentMap[key]
+		} else {
+			return nil
+		}
+	}
+
+	return current
+}
+
+func getConfStringAtPath(envConfig map[string]any, keys ...string) string {
+	val := getConfItemAtPath(envConfig, keys...)
+	if str, ok := val.(string); ok {
+		return str
+	}
+
+	panic(fmt.Sprintf("Expected string at path %s in %+v", strings.Join(keys, "."), core.MustJson(envConfig)))
+}
+
+func getConfKeysAtPath(envConfig map[string]any, keys ...string) []string {
+	val := getConfItemAtPath(envConfig, keys...)
+	if m, ok := val.(map[string]any); ok {
+		return core.GetSortedKeys(m)
+	}
+
+	return nil
 }
 
 // ----------------------------------------------------------------------------

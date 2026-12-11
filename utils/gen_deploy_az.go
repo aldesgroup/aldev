@@ -257,15 +257,28 @@ func (thisGen *fullAzureDeploymentGenerator) generateAdditionalInstructions(reso
 			func(s string) string { return s + "=the secret value for this key" },
 		), "\n")
 
+	// building the TOC
+	toc := "\n" + "- [Additional Instructions](#additional-instructions)"
+	toc += "\n" + "  - [Local \"deployment\"](#local-deployment)"
+	toc += "\n" + "    - [Secrets values in the .env.local file](#secrets-values-in-the-envlocal-file)"
+	toc += "\n" + "  - [Remote deployment](#remote-deployment)"
+	toc += "\n" + "    - [Secrets values in the key vaults](#secrets-values-in-the-key-vaults)"
+	toc += "\n" + "      - [Secrets for the '%[1]s' environment:](#secrets-for-the-%[1]s-environment)"
+	toc += "\n" + "      - [Secrets for the '%[2]s' environment:](#secrets-for-the-%[2]s-environment)"
+	toc += "\n" + "      - [Secrets for the '%[3]s' environment:](#secrets-for-the-%[3]s-environment)"
+	toc += "\n" + "    - [Local access to the DB server](#local-access-to-the-db-server)"
+	toc += "\n" + "      - [DB access for the '%[1]s' environment:](#db-access-for-the-%[1]s-environment)"
+	toc += "\n" + "      - [DB access for the '%[2]s' environment:](#db-access-for-the-%[2]s-environment)"
+	toc += "\n" + "\n---" + "\n"
+	toc = fmt.Sprintf(toc, envNameForType[core.EnvTypeSANDBOX], envNameForType[core.EnvTypeSTAGING], envNameForType[core.EnvTypePRODUCTION])
+
 	// building the remote secrets instructions bit
 	remoteSecrets := ""
 	for _, envType := range []core.EnvType{core.EnvTypeSANDBOX, core.EnvTypeSTAGING, core.EnvTypePRODUCTION} {
 		envName := envNameForType[envType]
 		envConfig := resolvedAPIConfigs[envName]
-		if envName == "local" {
-			continue
-		}
-		remoteSecrets += fmt.Sprintf("#### in the '%s' environment:\n\n", envName)
+
+		remoteSecrets += fmt.Sprintf("#### Secrets for the '%s' environment:\n\n", envName)
 		remoteSecrets += "```sh\n"
 		for i, secret := range extractSecrets(envConfig, 0) {
 			if i > 0 {
@@ -275,10 +288,52 @@ func (thisGen *fullAzureDeploymentGenerator) generateAdditionalInstructions(reso
 				"kv-{resource_ns}-"+envName+"-{{.AppNameLower}}", secret)
 		}
 		remoteSecrets += "```\n\n"
+		remoteSecrets += "[top](#)\n\n"
+	}
+
+	// building the DB user groups instructions bit
+	dbUserGroups := []string{}
+	for _, envType := range []core.EnvType{core.EnvTypeSANDBOX, core.EnvTypeSTAGING} {
+		envName := envNameForType[envType]
+		envConfig := resolvedAPIConfigs[envName]
+
+		dbUserGroups = append(dbUserGroups, "\n")
+		dbUserGroups = append(dbUserGroups, fmt.Sprintf("#### DB access for the '%s' environment:\n\n", envName))
+
+		dbServers := getConfKeysAtPath(envConfig, "base", "dbservers")
+		if len(dbServers) == 0 {
+			dbUserGroups = append(dbUserGroups, fmt.Sprintf("> No DB servers configured for the '%s' environment for now.\n\n", envName))
+
+		} else {
+
+			for _, dbId := range dbServers {
+				schemas := getConfKeysAtPath(envConfig, "base", "dbservers", dbId, "schemas")
+				if len(schemas) == 0 {
+					continue
+				}
+
+				dbUserGroups = append(dbUserGroups, "```sh\n")
+				for i, schema := range schemas {
+					user := getConfStringAtPath(envConfig, "base", "dbservers", dbId, "schemas", schema, "user")
+					if i > 0 {
+						dbUserGroups = append(dbUserGroups, "\n")
+					}
+					dbUserGroups = append(dbUserGroups, fmt.Sprintf("# Being able to locally connect to the '%s' schema in 'prodigtools-%s'\n", schema, envName))
+					dbUserGroups = append(dbUserGroups, fmt.Sprintf("az ad group member add --group %s --member-id $(az ad signed-in-user show --query id -o tsv)\n", user))
+				}
+				dbUserGroups = append(dbUserGroups, "```\n\n")
+			}
+		}
+
+		dbUserGroups = append(dbUserGroups, "[top](#)\n")
+	}
+	dbUserGroupsString := "\nNo database access configured.\n\n[top](#)\n\n---"
+	if len(dbUserGroups) > 0 {
+		dbUserGroupsString = strings.Join(dbUserGroups, "") + "\n---"
 	}
 
 	// combining the local and remote secrets instructions into the final instructions file
-	instructions := fmt.Sprintf(azure.AdditionalINSTRUCTIONS, localSecrets, remoteSecrets)
+	instructions := fmt.Sprintf(azure.AdditionalINSTRUCTIONS, toc, localSecrets, remoteSecrets, dbUserGroupsString)
 	replacements := []string{"identity_sub_name", "resource_ns"}
 	instructions = replaceIn("", nil, instructions, replacements...)
 	EnsureFileFromTemplate("READTOO.md", instructions)

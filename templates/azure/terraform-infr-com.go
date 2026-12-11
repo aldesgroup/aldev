@@ -157,6 +157,45 @@ resource "azurerm_user_assigned_identity" "uai" {
   tags                = { environment = var.config.env, application = "{{.AppName}}" }
 }
 
+# 4.a) Entra groups backing the PostgreSQL roles: one per schema 'user' found in the API config of this environment.
+#      The app logs in to the DB with the name of a group it belongs to, and its UAI's token as the password.
+#      The roles themselves are created by the API at startup with -migrate. Group display names must match these configured users.
+locals {
+  api_conf = yamldecode(file("${path.module}/../../../api/conf-${var.config.env}.yaml"))
+  db_users = toset(flatten([
+    for server in try(local.api_conf.base.dbservers, {}) : [
+      for schema in try(server.schemas, {}) : schema.user if try(schema.user, "") != ""
+    ]
+  ]))
+}
+
+resource "azuread_group" "db" {
+  for_each                = local.db_users
+  display_name            = each.key
+  description             = "PostgreSQL role ${each.key}, in the ${var.config.env} environment"
+  security_enabled        = true
+  prevent_duplicate_names = true
+  owners                  = [data.azurerm_client_config.me.object_id]
+}
+
+resource "azuread_group_member" "uai_in_db" {
+  for_each         = azuread_group.db
+  group_object_id  = each.value.object_id
+  member_object_id = azurerm_user_assigned_identity.uai.principal_id
+}
+
+# 4.b) The CI/CD pipeline runs the API in migrate mode, connecting as the schemas' users: its identity must be in each of these groups.
+#      It must also be in the admin group of the PostgreSQL server (handled along with the server).
+data "azuread_service_principal" "ci" {
+  display_name = "aldesgroupe-{resource_ns}-gitlab-terraform"
+}
+
+resource "azuread_group_member" "ci_in_db" {
+  for_each         = azuread_group.db
+  group_object_id  = each.value.object_id
+  member_object_id = data.azuread_service_principal.ci.object_id
+}
+
 # 5) ACR
 data "azurerm_container_registry" "acr" {
   provider            = azurerm.acr_sub
@@ -222,6 +261,16 @@ resource "azurerm_key_vault_access_policy" "uai_kv" {
 
   secret_permissions      = ["Get"]
   certificate_permissions = ["Get"]
+}
+
+# 8.c) Giving the CI/CD pipeline the right to read the secrets, as it runs the API in migrate mode, which loads its config
+resource "azurerm_key_vault_access_policy" "ci_kv" {
+  provider     = azurerm.identity_sub
+  key_vault_id = azurerm_key_vault.kv.id
+  tenant_id    = data.azurerm_client_config.me.tenant_id
+  object_id    = data.azuread_service_principal.ci.object_id
+
+  secret_permissions = ["Get"]
 }
 
 # 9) Self-signed cert in the Key Vault (PKCS#12 / PFX)
