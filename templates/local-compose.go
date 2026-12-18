@@ -70,7 +70,7 @@ services:
             - sh
             - -c
             - |
-                until curl -s -o /dev/null http://{{.AppNameShort}}_api_lb:8080/; do sleep 1; done
+                until curl -s -o /dev/null http://{{.AppNameShort}}_api_lb:8080/; do sleep 2; done
                 echo 'Web app: http://localhost:45555/'
         restart: "no"
         depends_on:

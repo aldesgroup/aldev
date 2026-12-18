@@ -342,6 +342,7 @@ resource "azurerm_container_app" "aca" {
   template {
     min_replicas = var.config.min_replicas
     max_replicas = 3
+    cooldown_period_in_seconds = 900
 
     container {
       name   = "{{.AppNameKebab}}-api"
